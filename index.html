@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Receipts">
+<meta name="robots" content="noindex">
+<title>Receipts</title>
+<style>
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; background:#f5f6f8; color:#6b7280; }
+  .box { text-align:center; padding:80px 24px; }
+  .sp { width:28px; height:28px; border:3px solid #1a5fb4; border-right-color:transparent; border-radius:50%; margin:0 auto 14px; animation:r .8s linear infinite; }
+  @keyframes r { to { transform:rotate(360deg); } }
+  .err { color:#b00020; }
+</style>
+</head>
+<body>
+<div class="box"><div class="sp" id="sp"></div><div id="msg">Loading…</div></div>
+<script>
+// Receipts tool: this page loads the app from the company's Google Apps Script service.
+var API = 'https://script.google.com/macros/s/AKfycbz9l0aC651RisH92XGTiTT3H5-12pPEyLcDwdPi8-KjVIovUf8fsmrQ97STkCxBMkAdpA/exec';
+
+function apiCall(fn, args) {
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args || [] }) })
+    .then(function (r) { if (!r.ok) throw new Error('The server did not answer (' + r.status + '). Please try again.'); return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'Something went wrong.'); return j.result; });
+}
+
+// Same calls the pages already use: google.script.run.withSuccessHandler(..).withFailureHandler(..).apiName(args)
+window.google = { script: { get run() {
+  var ok = null, bad = null, p;
+  p = new Proxy({}, { get: function (t, name) {
+    if (name === 'withSuccessHandler') return function (f) { ok = f; return p; };
+    if (name === 'withFailureHandler') return function (f) { bad = f; return p; };
+    if (name === 'withUserObject') return function () { return p; };
+    return function () {
+      var args = Array.prototype.slice.call(arguments);
+      apiCall(String(name), args).then(function (r) { if (ok) ok(r); }, function (e) { if (bad) bad(e); else console.error(e); });
+    };
+  } });
+  return p;
+} } };
+
+(function () {
+  var q = new URLSearchParams(location.search);
+  var admin = q.get('a');
+  var page = admin ? 'Admin' : 'Index';
+  var params = { t: q.get('t') || '', c: q.get('c') || '', a: admin || '' };
+  if (!params.t && !params.a) { fail('Open the personal link you were sent by email.'); return; }
+  apiCall('__page', [page, params]).then(function (res) {
+    var head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1' + (admin ? '' : ', maximum-scale=1') + '">' +
+      '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Receipts"><meta name="robots" content="noindex">' +
+      '<title>' + String(res.title || 'Receipts').replace(/</g, '&lt;') + '</title>';
+    var html = String(res.html).replace(/<head>/i, '<head>' + head);
+    document.open(); document.write(html); document.close();
+  }).catch(function (e) { fail(e.message || String(e)); });
+  function fail(m) { document.getElementById('sp').style.display = 'none'; var el = document.getElementById('msg'); el.className = 'err'; el.textContent = m; }
+})();
+</script>
+</body>
+</html>
